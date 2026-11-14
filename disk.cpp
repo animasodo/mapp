@@ -65,11 +65,11 @@ void bam_set_used(std::vector<uint8_t>& disk, int track, int sector) {
     }
 }
 
-// get ordered list of sectors as a pair (t,s) minus track 18
-std::vector<std::pair<int,int>> all_blocks_in_order() {
+// get ordered list of sectors as a pair (t,s) minus track 18 if not passed true
+std::vector<std::pair<int,int>> all_blocks_in_order(bool allow_track_18 = false) {
     std::vector<std::pair<int,int>> blocks;
     for (int t = 1; t <= NUM_TRACKS; ++t) {
-        if (t == 18) continue; // first rule of the 1541: NEVER use track 18 (if it's a booter disk)
+        if (t == 18 && !allow_track_18) continue;
         for (int s = 0; s < SECTORS_PER_TRACK[t - 1]; ++s){
             blocks.push_back({t, s});
         }

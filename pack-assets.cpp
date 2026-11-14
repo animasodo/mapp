@@ -15,6 +15,7 @@
 using namespace std;
 
 int manifest_track = -1, manifest_sector = -1, manifest_block_count = -1; // -1 means they haven't been set yet
+bool allow_track_18 = false;
 
 // struct definition
 struct asset {
@@ -212,6 +213,7 @@ int main(int argc, char* argv[]) {
         cout << "    -t  sets the manifest track." << endl;
         cout << "    -s  sets the manifest sector." << endl;
         cout << "    -c  sets the manifest size in blocks." << endl;
+        cout << "    -x  allows the usage of track 18." << endl;
         return 1;
     }
     string in_path = argv[1], out_path = argv[2], manifest_path = argv[3], report_path;
@@ -229,6 +231,9 @@ int main(int argc, char* argv[]) {
         if(argument == "-c"){
             manifest_block_count = stoi(argv[++i]);
         }
+        if(argument == "-x"){
+            allow_track_18 = true;
+        }
     }
 
     if (manifest_track == -1 || manifest_sector == -1 || manifest_block_count == -1) {
@@ -243,7 +248,7 @@ int main(int argc, char* argv[]) {
     }
 
     vector<uint8_t> disk((istreambuf_iterator<char>(in)), istreambuf_iterator<char>()); // load disk image into a vector
-    vector<pair<int,int>> order = all_blocks_in_order(); // then see what tracks and sectors we got
+    vector<pair<int,int>> order = all_blocks_in_order(allow_track_18); // then see what tracks and sectors we got
     map<pair<int,int>, size_t> pos_index; // this will act as our sector index (6:0 returns 105 for example)
     for (size_t i = 0; i < order.size(); ++i) {
         pos_index[order[i]] = i;
