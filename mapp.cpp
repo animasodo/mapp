@@ -23,18 +23,33 @@ const string HELP = "Usage:\n        mapp [infile] [options]\n"
                     "    -s  imports a compiled script file.\n"
                     "    -n  imports a listing of compiled script names\n";
 
+// enums
+enum entity_type {
+    STATIC,
+    RANDOM_MOVE,
+    FOLLOW_PLAYER
+};
+
+std::map<std::string, entity_type> string_to_enum_type = {
+    { "static", STATIC },
+    { "random", RANDOM_MOVE },
+    { "follow", FOLLOW_PLAYER }
+};
+                    
 // structs
 typedef struct{
     uint8_t x, y;
     string script;
 } warp;
+
 typedef struct{
     uint8_t x, y;
-} door;
+    entity_type type;
+} entity;
 
 // vectors
 vector<warp> warps;
-vector<door> doors;
+vector<entity> entities;
 
 void from_json(const json& j, warp& w) {
     try {
@@ -48,14 +63,19 @@ void from_json(const json& j, warp& w) {
     }
 }
 
-void from_json(const json& j, door& d) {
+void from_json(const json& j, entity& e) {
+    string type;
     try {
-        j.at("x").get_to(d.x);
-        j.at("y").get_to(d.y);
+        j.at("x").get_to(e.x);
+        j.at("y").get_to(e.y);
+        j.at("type").get_to(type);
+        e.type = string_to_enum_type.at(type);
     }catch (nlohmann::detail::out_of_range &e) {
-        cout << "Warning: One or more values in a door are missing." << endl;
+        cout << "Warning: One or more values in an entity are missing." << endl;
     }catch (nlohmann::detail::type_error &e) {
-        cout << "Warning: One or more values in a door are the wrong type." << endl;
+        cout << "Warning: One or more values in an entity are the wrong type." << endl;
+    }catch (std::out_of_range &e){
+        cout << "Warning: An entity type is incorrect." << endl;
     }
 }
 
@@ -111,8 +131,8 @@ int main(int argc, char *argv[]) {
             if (jsonData.contains("warps")) {
                 warps = jsonData["warps"].get<vector<warp>>();
             }
-            if (jsonData.contains("doors")) {
-                doors = jsonData["doors"].get<vector<door>>();
+            if (jsonData.contains("entities")) {
+                entities = jsonData["entities"].get<vector<entity>>();
             }
             jsonFile.close();
         }
@@ -207,10 +227,11 @@ int main(int argc, char *argv[]) {
         buffer[outSize++] = static_cast<uint8_t>(find_script(w.script));
     }
 
-    for (door d : doors) {
-        buffer[outSize++] = 0x44; // D
-        buffer[outSize++] = d.x;
-        buffer[outSize++] = d.y;
+    for (entity e : entities) {
+        buffer[outSize++] = 0x45; // E
+        buffer[outSize++] = e.x;
+        buffer[outSize++] = e.y;
+        buffer[outSize++] = e.type;
     }
 
     // script

@@ -39,7 +39,7 @@ enum operand_type{
 
 struct script{
     std::string script_name;
-    unsigned int size;
+    unsigned int index;
 };
 
 struct symbol{
@@ -485,11 +485,9 @@ int main(int argc, char *argv[]){
 
     file_out.put(script_list.size()); // number of scripts
 
-    unsigned int offset = 0;
     for(auto scr : script_list){ // script offset
-        file_out.put(static_cast<uint8_t>(offset & 0xFF));
-        file_out.put(static_cast<uint8_t>((offset & 0xFF00) >> 8));
-        offset += scr.size;
+        file_out.put(static_cast<uint8_t>(scr.index & 0xFF));
+        file_out.put(static_cast<uint8_t>((scr.index & 0xFF00) >> 8));
     }
     for(auto b : compiled_data){
         file_out.put(static_cast<uint8_t>(b));

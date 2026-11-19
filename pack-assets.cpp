@@ -7,15 +7,13 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 #include "disk.hpp"
 
 using namespace std;
-
-int manifest_track = -1, manifest_sector = -1, manifest_block_count = -1; // -1 means they haven't been set yet
-bool allow_track_18 = false;
 
 // struct definition
 struct asset {
@@ -31,6 +29,10 @@ struct asset_placement {
     uint32_t size = 0;
     bool manual = false;
 };
+
+int manifest_track = -1, manifest_sector = -1, manifest_block_count = -1; // -1 means they haven't been set yet
+bool allow_track_18 = false;
+std::vector<asset> inline_definitions;
 
 // something for the assembly strings
 string sanitize_symbol(const string& name) {
@@ -95,6 +97,37 @@ vector<pair<int,int>> reserve_auto(vector<uint8_t>& disk,
     return chosen;
 }
 
+std::optional<asset> parse_manifest_line(std::string line){
+    std::istringstream iss(line);
+    std::string name, filepath, placement, listed;
+
+    if (!(iss >> name)) return {}; // blank line, return nothing
+    if (!(iss >> filepath >> placement)) { // arguments are separated by one or more spaces
+        cerr << "Error: manifest is malformed (" << line << ")." << endl;
+        exit(1);
+    }
+    iss >> listed; // optional
+    // if the manifest line contains a 'u' at the end (unlisted), instead of having an entry in the manifest blocks,
+    // it just places a track and sector pointer in the assembly file for direct use
+    asset def;
+    def.name = name;
+    def.path = filepath;
+    if (listed == "u") def.listed = false;
+    if (placement == "auto") {
+        def.manual = false;
+    } else {
+        auto colon = placement.find(':');
+        if (colon == string::npos) {
+            cerr << "Error: manifest placement must be 'auto' or 't:s' (" << placement << ")." << endl;
+            exit(1);
+        }
+        def.manual = true;
+        def.m_track = stoi(placement.substr(0, colon));
+        def.m_sector = stoi(placement.substr(colon + 1));
+    }
+    return def;
+}
+
 vector<asset> load_manifest(const string& path) {
     ifstream f(path);
     if (!f) {
@@ -103,38 +136,9 @@ vector<asset> load_manifest(const string& path) {
     }
     vector<asset> defs;
     string line;
-    int lineno = 0;
     while (getline(f, line)) {
-        lineno++;
-        istringstream iss(line);
-        string name, filepath, placement, listed;
-        if (!(iss >> name)) continue; // blank line
-        if (!(iss >> filepath >> placement)) { // arguments are separated by one or more spaces
-            cerr << "Error: manifest line " << lineno << " is malformed: " << line << "." << endl;
-            exit(1);
-        }
-        iss >> listed; // optional
-        // if the manifest line contains a 'u' at the end (unlisted), instead of having an entry in the manifest blocks,
-        // it just places a track and sector pointer in the assembly file for direct use
-        asset def;
-        def.name = name;
-        def.path = filepath;
-        if (listed == "u") {
-            def.listed = false;
-        }
-        if (placement == "auto") {
-            def.manual = false;
-        } else {
-            auto colon = placement.find(':');
-            if (colon == string::npos) {
-                cerr << "Error: manifest line " << lineno << " placement must be 'auto' or 't:s': " << placement << endl;
-                exit(1);
-            }
-            def.manual = true;
-            def.m_track = stoi(placement.substr(0, colon));
-            def.m_sector = stoi(placement.substr(colon + 1));
-        }
-        defs.push_back(def);
+        auto def = parse_manifest_line(line);
+        if (def) defs.push_back(*def);
     }
     return defs;
 }
@@ -214,6 +218,7 @@ int main(int argc, char* argv[]) {
         cout << "    -s  sets the manifest sector." << endl;
         cout << "    -c  sets the manifest size in blocks." << endl;
         cout << "    -x  allows the usage of track 18." << endl;
+        cout << "    -a  adds an asset from the cli, usage is the same (name location t:s [u])." << endl;
         return 1;
     }
     string in_path = argv[1], out_path = argv[2], manifest_path = argv[3], report_path;
@@ -233,6 +238,14 @@ int main(int argc, char* argv[]) {
         }
         if(argument == "-x"){
             allow_track_18 = true;
+        }
+        if(argument == "-a"){
+            std::string name = argv[++i];
+            std::string location = argv[++i];
+            std::string track_sector = argv[++i];
+            std::string unlisted = (std::string(argv[++i]).compare("u"))? "u" : "";
+            auto a = parse_manifest_line(name + " " + location + " " + track_sector + " " + unlisted);
+            if (a) inline_definitions.push_back(*a);
         }
     }
 
@@ -260,6 +273,8 @@ int main(int argc, char* argv[]) {
 
     // read and parse manifest
     vector<asset> definitions = load_manifest(manifest_path);
+    // and add the ones we're passing through the cli
+    for(auto d : inline_definitions) definitions.push_back(d);
 
     vector<asset_placement> placements;
     vector<asset_placement> unlisted_placements;
@@ -328,25 +343,6 @@ int main(int argc, char* argv[]) {
         }
         report.close();
     }
-
-    // assembly file, gets picked up by ca65
-    // ofstream asm_out(asm_path);
-    // asm_out << "; auto-generated by pack-assets\n\n";
-    // asm_out << "manifest_track        = " << manifest_track << "\n";
-    // asm_out << "manifest_sector       = " << manifest_sector << "\n";
-    // asm_out << "manifest_block_count = " << manifest_block_count << "\n\n";
-    // asm_out << "; symbol IDs\n";
-    // for (size_t i = 0; i < placements.size(); i++) {
-    //     asm_out << sanitize_symbol(placements[i].name) << " = " << i << endl;
-    // }
-    // asm_out << "\n; unlisted assets\n";
-    // for (auto &p : unlisted_placements) {
-    //     asm_out << sanitize_symbol(p.name) << "_TRACK = " << p.blocks[0].first << endl;
-    //     asm_out << sanitize_symbol(p.name) << "_SECTOR = " << p.blocks[0].second << endl;
-    // }
-    // asm_out.close();
-
-    // this is now done with manifest-gen
 
     cout << "OK: " << (placements.size() + unlisted_placements.size()) << " assets placed. Wrote " << out_path << ", " << report_path << endl;
     return 0;
