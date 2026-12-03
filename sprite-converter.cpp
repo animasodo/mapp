@@ -22,7 +22,7 @@ typedef struct{
     std::vector<std::vector<int>> pixels;
 } sprite;
 
-uint32_t pack_into_boolean(std::vector<bool> booleans){
+uint32_t pack_into_uint(std::vector<bool> booleans){
     int idx = booleans.size() - 1;
     uint32_t final = 0;
 
@@ -98,10 +98,10 @@ int main(int argc, char *argv[]) {
                             break;
                     }
                 }
-                packed_int = pack_into_boolean(bool_row);
+                packed_int = pack_into_uint(bool_row);
             }else{
                 for(auto r : row) bool_row.push_back(r);
-                packed_int = pack_into_boolean(bool_row);
+                packed_int = pack_into_uint(bool_row);
             }
             binary_data.push_back((packed_int >> 16) & 0xFF);
             binary_data.push_back((packed_int >> 8) & 0xFF);
